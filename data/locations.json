@@ -1,0 +1,80 @@
+[
+  {
+    "id": "city",
+    "name": "Tashkent city reference",
+    "lat": 41.311,
+    "lon": 69.24
+  },
+  {
+    "id": "bektemir",
+    "name": "Bektemir",
+    "lat": 41.22103,
+    "lon": 69.32492
+  },
+  {
+    "id": "chilonzor",
+    "name": "Chilonzor",
+    "lat": 41.261,
+    "lon": 69.18296
+  },
+  {
+    "id": "mirobod",
+    "name": "Mirobod",
+    "lat": 41.272,
+    "lon": 69.28957
+  },
+  {
+    "id": "mirzo-ulugbek",
+    "name": "Mirzo Ulugbek",
+    "lat": 41.34339,
+    "lon": 69.36407
+  },
+  {
+    "id": "olmazor",
+    "name": "Olmazor",
+    "lat": 41.35524,
+    "lon": 69.21845
+  },
+  {
+    "id": "sergeli",
+    "name": "Sergeli",
+    "lat": 41.22345,
+    "lon": 69.22545
+  },
+  {
+    "id": "shayxontohur",
+    "name": "Shayxontohur",
+    "lat": 41.32486,
+    "lon": 69.2314
+  },
+  {
+    "id": "uchtepa",
+    "name": "Uchtepa",
+    "lat": 41.28774,
+    "lon": 69.16316
+  },
+  {
+    "id": "yakkasaroy",
+    "name": "Yakkasaroy",
+    "lat": 41.27569,
+    "lon": 69.24858
+  },
+  {
+    "id": "yangihayot",
+    "name": "Yangihayot",
+    "lat": 41.19048,
+    "lon": 69.24332
+  },
+  {
+    "id": "yashnobod",
+    "name": "Yashnobod",
+    "lat": 41.30582,
+    "lon": 69.3551
+  },
+  {
+    "id": "yunusobod",
+    "name": "Yunusobod",
+    "lat": 41.35667,
+    "lon": 69.30571
+  }
+]
