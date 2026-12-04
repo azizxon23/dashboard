@@ -20,20 +20,21 @@
 <label>Location<select id="location"><option value="city">Tashkent city reference</option></select></label>
 <label>Year<input id="year" type="number" value="2025" min="1940" required></label>
 <label>Period<select id="period"><option value="0">Full year</option><option value="growing">April–September</option></select></label>
-<label>Chart metric<select id="metric"></select></label>
+<label>Compare with<select id="comparison"><option value="districts">Tashkent district average</option><option value="none">No comparison</option></select></label>
 <label>Group by<select id="group"><option value="month">Month</option><option value="day">Day</option></select></label>
 <button id="export" type="button" disabled>Download CSV</button>
 </form>
 <p id="status" role="status">Loading district map and weather…</p>
 <section id="cards" class="cards" aria-label="Weather summaries"></section>
 <div class="workspace">
-<section class="panel analysis"><header><div class="eyebrow">TIME SERIES</div><h2 id="chart-title">Weather trend</h2><p id="chart-subtitle"></p></header><div id="chart"></div><details id="values" hidden><summary>View chart data</summary><div class="table-frame"><table><thead><tr><th scope="col">Period</th><th scope="col">Value</th><th scope="col">Days covered</th></tr></thead><tbody></tbody></table></div></details></section>
+<section aria-labelledby="trends"><div class="trends-header"><h2 id="trends">Weather trends</h2><p id="chart-legend"></p><p id="comparison-status" role="status"></p></div><div id="charts" class="charts"></div></section>
 <section class="panel geography"><header><div class="eyebrow">STUDY AREA</div><h2>Tashkent districts</h2><p>Select a district to explore its weather.</p></header><div id="map"></div><p class="map-credit"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a></p></section>
 </div>
 <section id="methods" class="panel methods">
 <div class="eyebrow">RESEARCH NOTES</div><h2>Data & methods</h2>
 <p>The weather layer supports the dissertation’s soil-moisture and irrigation workflow. Reference evapotranspiration (ET₀) estimates atmospheric demand for a standard grass surface. ET₀ minus precipitation is a weather balance indicator. Field-level irrigation decisions require soil, crop and irrigation records.</p>
 <p>District polygons represent contemporary boundaries. Each district uses one representative point inside its polygon. The city view uses a central reference point. Open-Meteo serves gridded ERA5 reanalysis at approximately 25 km, so nearby points can share a model grid cell. Daily dates use Asia/Tashkent. Period totals require complete daily coverage, and averages use available days.</p>
+<p>The Tashkent district average gives each of the 12 district points equal weight, including the selected district. Each daily benchmark requires data at all 12 points. Some districts share a model grid cell.</p>
 <p><a href="https://open-meteo.com/en/docs/historical-weather-api">Open-Meteo Historical Weather API</a> · <a href="https://tashkent.uz/en/districts">Tashkent City Administration</a> · <a href="https://github.com/akbartus/GeoJSON-Uzbekistan">District boundary dataset</a> · <a href="data/BOUNDARY-LICENSE.txt">Boundary license</a></p>
 </section>
 </main>

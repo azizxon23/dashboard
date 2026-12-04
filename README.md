@@ -25,3 +25,7 @@ Reproduce the bundled 2025 snapshot with Node.js and curl.
 ```sh
 node scripts/snapshot.mjs 2025
 ```
+
+## Comparing districts
+
+The four charts show rainfall, reference ET₀, ET₀ minus precipitation, and mean air temperature. The optional Tashkent district average weights the 12 district reference points equally, including the selected district. Its daily value requires data from all 12 points and uses the same year, period, and grouping as the location series. Chart data tables show both series when enabled. The CSV continues to export all available daily weather metrics for the selected location.

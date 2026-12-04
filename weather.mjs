@@ -65,3 +65,16 @@ export function grouped(rows, group, metric) {
   }
   return Array.from(buckets, ([date, items]) => ({ date, days: items.length, ...summarize(items, metric) }));
 }
+
+export function districtAverage(series) {
+  return series[0].map(({ date }, index) => {
+    const result = { date };
+    for (const { id } of metrics) {
+      const values = series.map(rows => rows[index]?.[id]);
+      result[id] = values.every(Number.isFinite)
+        ? values.reduce((total, value) => total + value, 0) / series.length
+        : null;
+    }
+    return result;
+  });
+}

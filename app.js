@@ -1,11 +1,12 @@
-import { archiveURL, dailyRows, grouped, metrics, summarize, timeZone } from './weather.mjs';
+import { archiveURL, districtAverage, dailyRows, grouped, metrics, summarize, timeZone } from './weather.mjs';
 
 const byId = id => document.getElementById(id);
 const form = byId('filters');
 const locationSelect = byId('location');
 const yearInput = byId('year');
 const period = byId('period');
-const metricSelect = byId('metric');
+const comparison = byId('comparison');
+const chartMetrics = metrics.slice(0, 4);
 const grouping = byId('group');
 const exportButton = byId('export');
 const status = byId('status');
@@ -15,6 +16,7 @@ yearInput.max = archiveCutoff.slice(0, 4);
 const monthFormat = new Intl.DateTimeFormat('en', { month: 'short', timeZone: 'UTC' });
 const format = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
 const cache = new Map();
+const benchmarkCache = new Map();
 let places = [];
 let displayed = null;
 let selection = 0;
@@ -92,9 +94,8 @@ function markLocation() {
   }
 }
 
-function drawChart(points, metric) {
-  const chart = byId('chart');
-  const values = points.map(point => point.value).filter(Number.isFinite);
+function drawChart(chart, points, metric, benchmark) {
+  const values = [...points, ...benchmark].map(point => point.value).filter(Number.isFinite);
   if (!values.length) {
     chart.replaceChildren(element('p', 'No values are available for this selection.'));
     return;
@@ -151,43 +152,150 @@ function drawChart(points, metric) {
     }
   });
   if (!bar) add('path', { d: path, class: 'trace' });
+  if (benchmark.length) {
+    let line = '';
+    let previous = false;
+    benchmark.forEach((point, index) => {
+      if (point.value === null) {
+        previous = false;
+        return;
+      }
+      const at = y(point.value);
+      line += (previous ? 'L' : 'M') + x(index) + ',' + at;
+      previous = true;
+      if (monthly || benchmark[index - 1]?.value == null || benchmark[index + 1]?.value == null) {
+        add('circle', { cx: x(index), cy: at, r: 4, class: 'benchmark-point' });
+      }
+    });
+    add('path', { d: line, class: 'benchmark-line' });
+  }
   chart.replaceChildren(svg);
 }
 
 function render() {
   if (!displayed) return;
-  const { place, data, rows, source } = displayed;
-  const selected = rows.filter(row => {
+  const { place, data, rows, source, benchmarkRows } = displayed;
+  const inPeriod = row => {
     const month = Number(row.date.slice(5, 7));
     return period.value === '0' || (period.value === 'growing' ? month >= 4 && month <= 9 : month === Number(period.value));
-  });
+  };
+  const selected = rows.filter(inPeriod);
+  const benchmark = (benchmarkRows ?? []).filter(inPeriod);
   displayed.selected = selected;
-  const metric = metrics.find(item => item.id === metricSelect.value);
-  byId('chart-title').textContent = metric.label + ' (' + metric.unit + ')';
-  byId('chart-subtitle').textContent = place.name + ' · ' + yearInput.value;
-  const points = grouped(selected, grouping.value, metric);
-  drawChart(points, metric);
-  const cards = metrics.slice(0, 4).map(item => {
-    const { value, count } = summarize(selected, item);
+  const legend = byId('chart-legend');
+  legend.replaceChildren(element('span', place.name));
+  if (benchmark.length) {
+    const label = element('span', 'Tashkent district average');
+    label.className = 'benchmark-key';
+    legend.append(label);
+  }
+  const cards = chartMetrics.map(metric => {
+    const { value, count } = summarize(selected, metric);
     const card = element('article');
     card.className = 'card';
-    card.append(element('small', item.label), element('strong', value === null ? '—' : format.format(value) + ' ' + item.unit),
+    card.append(element('small', metric.label), element('strong', valueText(value, metric)),
       element('small', count + ' / ' + selected.length + ' days'));
     return card;
   });
   byId('cards').replaceChildren(...cards);
-  const details = byId('values');
-  details.hidden = !points.length;
-  details.querySelector('tbody').replaceChildren(...points.map(point => {
-    const row = element('tr');
-    row.append(element('td', point.date), element('td', point.value === null ? 'Unavailable' : format.format(point.value) + ' ' + metric.unit),
-      element('td', point.count + ' / ' + point.days));
-    return row;
-  }));
+  const openCharts = Array.from(byId('charts').querySelectorAll('details'), details => details.open);
+  byId('charts').replaceChildren(...chartMetrics.map((metric, index) =>
+    metricChart(metric, selected, benchmark, openCharts[index])));
   status.textContent = selected.length
     ? selected[0].date + ' to ' + selected.at(-1).date + ' · ' + source + ' · ERA5 grid ' + data.latitude + '° N, ' + data.longitude + '° E'
     : 'This period falls outside the available dates.';
   exportButton.disabled = !selected.some(row => variablesAvailable(row));
+}
+
+function valueText(value, metric, missing = '—') {
+  return value === null ? missing : format.format(value) + ' ' + metric.unit;
+}
+
+function metricChart(metric, selected, benchmark, open) {
+  const section = element('article');
+  section.className = 'panel analysis';
+  const chart = element('div');
+  const points = grouped(selected, grouping.value, metric);
+  const comparisonPoints = grouped(benchmark, grouping.value, metric);
+  drawChart(chart, points, metric, comparisonPoints);
+
+  const details = element('details');
+  details.hidden = !points.length;
+  details.open = open ?? false;
+  const frame = element('div');
+  frame.className = 'table-frame';
+  const table = element('table');
+  const labels = ['Period', 'Selected location', 'Days covered'];
+  if (comparisonPoints.length) labels.push('District average', 'Average days covered');
+  const header = table.createTHead().insertRow();
+  for (const label of labels) {
+    const cell = element('th', label);
+    cell.scope = 'col';
+    header.append(cell);
+  }
+  const body = table.createTBody();
+  points.forEach((point, index) => {
+    const row = body.insertRow();
+    row.append(element('td', point.date), element('td', valueText(point.value, metric, 'Unavailable')),
+      element('td', point.count + ' / ' + point.days));
+    if (comparisonPoints.length) {
+      const other = comparisonPoints[index];
+      row.append(element('td', valueText(other.value, metric, 'Unavailable')),
+        element('td', other.count + ' / ' + other.days));
+    }
+  });
+  frame.append(table);
+  details.append(element('summary', 'View chart data'), frame);
+  section.append(element('h3', metric.label + ' (' + metric.unit + ')'), chart, details);
+  return section;
+}
+
+async function loadBenchmark(year, end) {
+  const districts = places.slice(1);
+  const entries = districts.map(place => cache.get(place.id + ':' + year)?.data);
+  const data = entries.every(Boolean) ? entries : await json(archiveURL(districts, year, end));
+  if (!Array.isArray(data) || data.length !== districts.length) {
+    throw new Error('The archive did not return all 12 districts.');
+  }
+  const rows = districtAverage(data.map(entry => dailyRows(entry, year + '-01-01', end)));
+  data.forEach((entry, index) => {
+    const key = districts[index].id + ':' + year;
+    if (!cache.has(key)) cache.set(key, { data: entry, source: 'Open-Meteo archive' });
+  });
+  return rows;
+}
+
+async function updateComparison() {
+  const current = displayed;
+  const note = byId('comparison-status');
+  note.replaceChildren();
+  if (!current) return;
+  if (comparison.value === 'none') {
+    current.benchmarkRows = null;
+    render();
+    return;
+  }
+  const { year, end } = current;
+  let request = benchmarkCache.get(year);
+  if (!request) {
+    request = loadBenchmark(year, end);
+    benchmarkCache.set(year, request);
+  }
+  note.textContent = 'Loading the Tashkent district average…';
+  try {
+    const rows = await request;
+    if (displayed !== current || comparison.value === 'none') return;
+    current.benchmarkRows = rows;
+    note.replaceChildren();
+    render();
+  } catch {
+    if (benchmarkCache.get(year) === request) benchmarkCache.delete(year);
+    if (displayed !== current || comparison.value === 'none') return;
+    const retry = element('button', 'Retry');
+    retry.type = 'button';
+    retry.addEventListener('click', updateComparison);
+    note.replaceChildren('District average unavailable. ', retry);
+  }
 }
 
 function variablesAvailable(row) {
@@ -200,10 +308,7 @@ async function refresh() {
   markLocation();
   exportButton.disabled = true;
   byId('cards').replaceChildren();
-  byId('chart').replaceChildren();
-  byId('chart-title').textContent = 'Weather trend';
-  byId('chart-subtitle').textContent = '';
-  byId('values').hidden = true;
+  for (const id of ['charts', 'chart-legend', 'comparison-status']) byId(id).replaceChildren();
   const year = yearInput.valueAsNumber;
   if (!yearInput.validity.valid || !Number.isInteger(year)) {
     status.textContent = 'Enter a year from 1940 through ' + yearInput.max + '.';
@@ -231,8 +336,9 @@ async function refresh() {
     }
     if (turn !== selection) return;
     const rows = dailyRows(entry.data, year + '-01-01', end);
-    displayed = { place, ...entry, rows };
+    displayed = { place, ...entry, rows, year, end };
     render();
+    updateComparison();
   } catch (error) {
     if (turn !== selection) return;
     status.replaceChildren('Weather unavailable: ' + error.message + ' ');
@@ -261,7 +367,6 @@ function exportCsv() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-for (const item of metrics) metricSelect.add(new Option(item.label, item.id));
 for (let month = 1; month <= 12; month++) {
   const label = new Date(Date.UTC(2020, month - 1, 1)).toLocaleString('en', { month: 'long', timeZone: 'UTC' });
   period.add(new Option(label, month));
@@ -272,7 +377,8 @@ form.addEventListener('submit', event => {
 });
 locationSelect.addEventListener('change', refresh);
 yearInput.addEventListener('change', refresh);
-for (const control of [period, metricSelect, grouping]) control.addEventListener('change', render);
+comparison.addEventListener('change', updateComparison);
+for (const control of [period, grouping]) control.addEventListener('change', render);
 exportButton.addEventListener('click', exportCsv);
 
 try {
