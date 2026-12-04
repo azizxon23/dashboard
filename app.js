@@ -1,4 +1,4 @@
-import { archiveRangeURL, globalAverage, dailyRows, grouped, metrics, summarize, timeZone } from './weather.mjs';
+import { archiveRangeURL, globalAverage, dailyRows, grouped, metrics, summarize, timeZone } from './weather.mjs?v=5de2e65';
 
 const byId = id => document.getElementById(id);
 const form = byId('filters');
