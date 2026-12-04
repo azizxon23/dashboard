@@ -17,3 +17,10 @@
 #comparison-status button{min-height:auto;padding:4px 9px}
 @media(max-width:1100px){.workspace{grid-template-columns:minmax(0,1fr) minmax(245px,.48fr)}.charts{grid-template-columns:1fr}}
 @media(max-width:690px){.workspace{display:flex;flex-direction:column}.workspace>section{width:100%}.geography{order:-1}}
+.filters{grid-template-columns:minmax(160px,1fr) minmax(0,3.5fr) minmax(90px,.65fr) auto}
+.date-controls{display:grid;grid-template-columns:minmax(108px,1fr) minmax(0,2.3fr) auto;gap:8px;align-items:end;min-width:0;margin:0;padding:7px 10px 10px;border:1px solid var(--line);border-radius:9px}
+.date-controls legend{padding:0 5px;font-weight:700;font-size:.86rem}
+.date-controls div:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.date-controls button{background:#e0efe7;color:var(--forest);white-space:nowrap}
+@media(max-width:1090px){.filters{grid-template-columns:2fr 1fr auto}.date-controls{grid-column:1/-1;grid-row:2}}
+@media(max-width:520px){.filters{grid-template-columns:1fr 1fr}.date-controls{grid-row:auto;grid-template-columns:1fr}.filters>#export{grid-column:1/-1}}

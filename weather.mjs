@@ -11,10 +11,14 @@ export const variables = metrics.filter(metric => metric.id !== 'balance').map(m
 export const timeZone = 'Asia/Tashkent';
 
 export function archiveURL(locations, year, end = year + '-12-31') {
+  return archiveRangeURL(locations, year + '-01-01', end);
+}
+
+export function archiveRangeURL(locations, start, end) {
   const params = new URLSearchParams({
     latitude: locations.map(location => location.lat).join(','),
     longitude: locations.map(location => location.lon).join(','),
-    start_date: year + '-01-01', end_date: end,
+    start_date: start, end_date: end,
     daily: variables.join(','), models: 'era5', timezone: timeZone,
     cell_selection: 'nearest',
   });
@@ -59,14 +63,15 @@ export function summarize(rows, metric) {
 export function grouped(rows, group, metric) {
   const buckets = new Map();
   for (const row of rows) {
-    const date = group === 'month' ? row.date.slice(0, 7) : row.date;
+    const length = { year: 4, month: 7, day: 10 }[group];
+    const date = row.date.slice(0, length);
     if (!buckets.has(date)) buckets.set(date, []);
     buckets.get(date).push(row);
   }
   return Array.from(buckets, ([date, items]) => ({ date, days: items.length, ...summarize(items, metric) }));
 }
 
-export function districtAverage(series) {
+export function globalAverage(series) {
   return series[0].map(({ date }, index) => {
     const result = { date };
     for (const { id } of metrics) {

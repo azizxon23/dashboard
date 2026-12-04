@@ -10,7 +10,7 @@ python3 -m http.server 8000
 
 Open http://localhost:8000. GitHub Pages can serve the same files directly from the repository root. No package installation or API key is required for the public archive.
 
-Choose a reference point with the location filter or map. Type a year, choose the full year, April–September or a specific month, and switch between monthly and daily chart views. Download CSV exports one row per requested day in the selected period, with request and grid coordinates, date, source and all metrics. Missing values are empty. The source uses local day boundaries in Asia/Tashkent.
+Choose a reference point with the location filter or map. Choose inclusive start and end dates, or select One month and enter a month and year. Apply the period to update all charts. Group by day, month, or year. Daily grouping is available for ranges up to 366 days. Download CSV exports one row per requested day in the selected period, with request and grid coordinates, date, source and all metrics. Missing values are empty. The source uses local day boundaries in Asia/Tashkent.
 
 ## Data and interpretation
 
@@ -26,6 +26,12 @@ Reproduce the bundled 2025 snapshot with Node.js and curl.
 node scripts/snapshot.mjs 2025
 ```
 
-## Comparing districts
+## Global land comparison
 
-The four charts show rainfall, reference ET₀, ET₀ minus precipitation, and mean air temperature. The optional Tashkent district average weights the 12 district reference points equally, including the selected district. Its daily value requires data from all 12 points and uses the same year, period, and grouping as the location series. Chart data tables show both series when enabled. The CSV continues to export all available daily weather metrics for the selected location.
+The four charts compare the selected location with an estimated global land average for rainfall, reference ET₀, ET₀ minus precipitation, and mean air temperature. The benchmark uses 35 equally weighted ERA5 points on land from a 128-point Fibonacci lattice. Its points use latitudes `asin(1 − 2(i + 0.5)/128)` and longitudes `(i × 180(3 − √5) mod 360) − 180`, for indices 0 through 127. Land points are selected with the [Natural Earth 1:110m land polygons](https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/). Oceans are excluded. This coarse spatial sample estimates the global land average. It uses Asia/Tashkent day boundaries and requires every point to have a value for that daily metric.
+
+The 2025 benchmark is bundled. For other dates the dashboard queries the same points from the Open-Meteo archive. Chart data tables show both series. The CSV exports all daily weather metrics for the selected location.
+
+```sh
+node scripts/global-snapshot.mjs 2025
+```

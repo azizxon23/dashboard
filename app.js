@@ -1,18 +1,25 @@
-import { archiveURL, districtAverage, dailyRows, grouped, metrics, summarize, timeZone } from './weather.mjs';
+import { archiveRangeURL, globalAverage, dailyRows, grouped, metrics, summarize, timeZone } from './weather.mjs';
 
 const byId = id => document.getElementById(id);
 const form = byId('filters');
 const locationSelect = byId('location');
-const yearInput = byId('year');
-const period = byId('period');
-const comparison = byId('comparison');
+const mode = byId('period-mode');
+const startInput = byId('start');
+const endInput = byId('end');
+const monthInput = byId('single-month');
+const monthYear = byId('month-year');
 const chartMetrics = metrics.slice(0, 4);
 const grouping = byId('group');
 const exportButton = byId('export');
 const status = byId('status');
 const today = new Date();
 const archiveCutoff = new Date(today.getTime() - 6 * 86400000).toLocaleDateString('sv-SE', { timeZone });
-yearInput.max = archiveCutoff.slice(0, 4);
+for (const input of [startInput, endInput]) {
+  input.min = '1940-01-01';
+  input.max = archiveCutoff;
+}
+monthYear.max = archiveCutoff.slice(0, 4);
+let applied = { start: startInput.value, end: endInput.value };
 const monthFormat = new Intl.DateTimeFormat('en', { month: 'short', timeZone: 'UTC' });
 const format = new Intl.NumberFormat('en', { maximumFractionDigits: 1 });
 const cache = new Map();
@@ -100,8 +107,8 @@ function drawChart(chart, points, metric, benchmark) {
     chart.replaceChildren(element('p', 'No values are available for this selection.'));
     return;
   }
-  const monthly = grouping.value === 'month';
-  const bar = metric.total && monthly;
+  const coarse = grouping.value !== 'day';
+  const bar = metric.total && coarse && points.length <= 24;
   const width = 720;
   const left = 63, right = 696, top = 22, bottom = 241;
   const minimum = (bar ? Math.min(0, ...values) : Math.min(...values));
@@ -129,9 +136,11 @@ function drawChart(chart, points, metric, benchmark) {
   let path = '';
   let connected = false;
   points.forEach((point, index) => {
-    if (monthly || index % Math.max(1, Math.ceil(points.length / 7)) === 0) {
-      const text = monthly ? monthFormat.format(new Date(point.date + '-01')) : point.date.slice(5);
-      add('text', { x: x(index), y: 265, 'text-anchor': 'middle', class: 'axis' }, text);
+    if (index % Math.max(1, Math.ceil(points.length / 8)) === 0) {
+      const label = grouping.value === 'month'
+        ? monthFormat.format(new Date(point.date + '-01')) + (points[0].date.slice(0, 4) === points.at(-1).date.slice(0, 4) ? '' : ' ' + point.date.slice(2, 4))
+        : grouping.value === 'year' ? point.date : point.date.slice(5);
+      add('text', { x: x(index), y: 265, 'text-anchor': 'middle', class: 'axis' }, label);
     }
     if (point.value === null) {
       connected = false;
@@ -145,7 +154,7 @@ function drawChart(chart, points, metric, benchmark) {
     } else {
       path += (connected ? 'L' : 'M') + x(index) + ',' + at;
       connected = true;
-      if (monthly || points[index - 1]?.value == null || points[index + 1]?.value == null) {
+      if ((coarse && points.length <= 24) || points[index - 1]?.value == null || points[index + 1]?.value == null) {
         const dot = add('circle', { cx: x(index), cy: at, r: 3.3, class: 'point' });
         dot.append(svgNode('title', {}, point.date + ' · ' + format.format(point.value) + ' ' + metric.unit));
       }
@@ -163,7 +172,7 @@ function drawChart(chart, points, metric, benchmark) {
       const at = y(point.value);
       line += (previous ? 'L' : 'M') + x(index) + ',' + at;
       previous = true;
-      if (monthly || benchmark[index - 1]?.value == null || benchmark[index + 1]?.value == null) {
+      if ((coarse && points.length <= 24) || benchmark[index - 1]?.value == null || benchmark[index + 1]?.value == null) {
         add('circle', { cx: x(index), cy: at, r: 4, class: 'benchmark-point' });
       }
     });
@@ -174,18 +183,12 @@ function drawChart(chart, points, metric, benchmark) {
 
 function render() {
   if (!displayed) return;
-  const { place, data, rows, source, benchmarkRows } = displayed;
-  const inPeriod = row => {
-    const month = Number(row.date.slice(5, 7));
-    return period.value === '0' || (period.value === 'growing' ? month >= 4 && month <= 9 : month === Number(period.value));
-  };
-  const selected = rows.filter(inPeriod);
-  const benchmark = (benchmarkRows ?? []).filter(inPeriod);
+  const { place, data, rows: selected, source, benchmarkRows: benchmark = [] } = displayed;
   displayed.selected = selected;
   const legend = byId('chart-legend');
   legend.replaceChildren(element('span', place.name));
   if (benchmark.length) {
-    const label = element('span', 'Tashkent district average');
+    const label = element('span', 'Estimated global land average');
     label.className = 'benchmark-key';
     legend.append(label);
   }
@@ -226,7 +229,7 @@ function metricChart(metric, selected, benchmark, open) {
   frame.className = 'table-frame';
   const table = element('table');
   const labels = ['Period', 'Selected location', 'Days covered'];
-  if (comparisonPoints.length) labels.push('District average', 'Average days covered');
+  if (comparisonPoints.length) labels.push('Global land average', 'Average days covered');
   const header = table.createTHead().insertRow();
   for (const label of labels) {
     const cell = element('th', label);
@@ -250,51 +253,55 @@ function metricChart(metric, selected, benchmark, open) {
   return section;
 }
 
-async function loadBenchmark(year, end) {
-  const districts = places.slice(1);
-  const entries = districts.map(place => cache.get(place.id + ':' + year)?.data);
-  const data = entries.every(Boolean) ? entries : await json(archiveURL(districts, year, end));
-  if (!Array.isArray(data) || data.length !== districts.length) {
-    throw new Error('The archive did not return all 12 districts.');
+let globalPoints;
+let globalSnapshot;
+let localSnapshot;
+
+async function loadBenchmark(start, end) {
+  if (start >= '2025-01-01' && end <= '2025-12-31') {
+    globalSnapshot ??= await json('data/global-2025.json').catch(() => null);
+    if (globalSnapshot) return globalSnapshot.filter(row => row.date >= start && row.date <= end);
   }
-  const rows = districtAverage(data.map(entry => dailyRows(entry, year + '-01-01', end)));
-  data.forEach((entry, index) => {
-    const key = districts[index].id + ':' + year;
-    if (!cache.has(key)) cache.set(key, { data: entry, source: 'Open-Meteo archive' });
-  });
+  globalPoints ??= await json('data/global-points.json');
+  // Keep responses bounded for multi-year selections.
+  const rows = [];
+  for (let from = start; from <= end;) {
+    const year = Number(from.slice(0, 4));
+    const through = end < year + '-12-31' ? end : year + '-12-31';
+    const entries = await json(archiveRangeURL(globalPoints, from, through));
+    if (!Array.isArray(entries) || entries.length !== globalPoints.length) {
+      throw new Error('Incomplete global land sample.');
+    }
+    rows.push(...globalAverage(entries.map(entry => dailyRows(entry, from, through))));
+    from = (year + 1) + '-01-01';
+  }
   return rows;
 }
 
 async function updateComparison() {
   const current = displayed;
   const note = byId('comparison-status');
-  note.replaceChildren();
-  if (!current) return;
-  if (comparison.value === 'none') {
-    current.benchmarkRows = null;
-    render();
-    return;
-  }
-  const { year, end } = current;
-  let request = benchmarkCache.get(year);
+  const { start, end } = current;
+  const key = start + ':' + end;
+  let request = benchmarkCache.get(key);
   if (!request) {
-    request = loadBenchmark(year, end);
-    benchmarkCache.set(year, request);
+    request = loadBenchmark(start, end);
+    benchmarkCache.set(key, request);
   }
-  note.textContent = 'Loading the Tashkent district average…';
+  note.textContent = 'Loading the global land average…';
   try {
     const rows = await request;
-    if (displayed !== current || comparison.value === 'none') return;
+    if (displayed !== current) return;
     current.benchmarkRows = rows;
     note.replaceChildren();
     render();
   } catch {
-    if (benchmarkCache.get(year) === request) benchmarkCache.delete(year);
-    if (displayed !== current || comparison.value === 'none') return;
+    if (benchmarkCache.get(key) === request) benchmarkCache.delete(key);
+    if (displayed !== current) return;
     const retry = element('button', 'Retry');
     retry.type = 'button';
     retry.addEventListener('click', updateComparison);
-    note.replaceChildren('District average unavailable. ', retry);
+    note.replaceChildren('Global land average unavailable. ', retry);
   }
 }
 
@@ -309,34 +316,22 @@ async function refresh() {
   exportButton.disabled = true;
   byId('cards').replaceChildren();
   for (const id of ['charts', 'chart-legend', 'comparison-status']) byId(id).replaceChildren();
-  const year = yearInput.valueAsNumber;
-  if (!yearInput.validity.valid || !Number.isInteger(year)) {
-    status.textContent = 'Enter a year from 1940 through ' + yearInput.max + '.';
-    return;
-  }
+  const { start, end } = applied;
   const place = places.find(item => item.id === locationSelect.value);
   if (!place) return;
   status.textContent = 'Loading weather for ' + place.name + '…';
-  const key = place.id + ':' + year;
+  const key = place.id + ':' + start + ':' + end;
   try {
-    const end = year < Number(archiveCutoff.slice(0, 4)) ? year + '-12-31' : archiveCutoff;
     let entry = cache.get(key);
-    if (!entry) {
-      if (year === 2025) {
-        const snapshot = await json('data/weather-2025.json').catch(() => null);
-        if (snapshot) {
-          for (const [id, data] of Object.entries(snapshot)) cache.set(id + ':2025', { data, source: 'Archived snapshot' });
-        }
-      }
-      entry = cache.get(key);
-      if (!entry) {
-        entry = { data: await json(archiveURL([place], year, end)), source: 'Open-Meteo archive' };
-        cache.set(key, entry);
-      }
+    if (!entry && start >= '2025-01-01' && end <= '2025-12-31') {
+      localSnapshot ??= await json('data/weather-2025.json').catch(() => null);
+      if (localSnapshot?.[place.id]) entry = { data: localSnapshot[place.id], source: 'Archived snapshot' };
     }
+    if (!entry) entry = { data: await json(archiveRangeURL([place], start, end)), source: 'Open-Meteo archive' };
+    cache.set(key, entry);
     if (turn !== selection) return;
-    const rows = dailyRows(entry.data, year + '-01-01', end);
-    displayed = { place, ...entry, rows, year, end };
+    const rows = dailyRows(entry.data, start, end);
+    displayed = { place, ...entry, rows, start, end };
     render();
     updateComparison();
   } catch (error) {
@@ -362,23 +357,59 @@ function exportCsv() {
   const url = URL.createObjectURL(blob);
   const link = element('a');
   link.href = url;
-  link.download = 'tashkent-' + place.id + '-' + yearInput.value + '.csv';
+  link.download = 'tashkent-' + place.id + '-' + displayed.start + '-to-' + displayed.end + '.csv';
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 for (let month = 1; month <= 12; month++) {
   const label = new Date(Date.UTC(2020, month - 1, 1)).toLocaleString('en', { month: 'long', timeZone: 'UTC' });
-  period.add(new Option(label, month));
+  monthInput.add(new Option(label, String(month).padStart(2, '0')));
 }
+
+function setMode() {
+  const single = mode.value === 'month';
+  byId('range-fields').hidden = single;
+  byId('month-fields').hidden = !single;
+  startInput.disabled = endInput.disabled = single;
+  monthInput.disabled = monthYear.disabled = !single;
+}
+
+mode.addEventListener('change', () => {
+  if (mode.value === 'month') {
+    monthYear.value = applied.start.slice(0, 4);
+    monthInput.value = applied.start.slice(5, 7);
+  }
+  setMode();
+});
 form.addEventListener('submit', event => {
   event.preventDefault();
+  let start = startInput.value;
+  let end = endInput.value;
+  if (mode.value === 'month') {
+    start = monthYear.value + '-' + monthInput.value + '-01';
+    end = new Date(Date.UTC(monthYear.valueAsNumber, Number(monthInput.value), 0)).toISOString().slice(0, 10);
+    if (start > archiveCutoff) {
+      status.textContent = 'Choose a month starting on or before ' + archiveCutoff + '.';
+      return;
+    }
+    if (end > archiveCutoff) end = archiveCutoff;
+    startInput.value = start;
+    endInput.value = end;
+  }
+  if (start > end) {
+    status.textContent = 'Choose an end date on or after the start date.';
+    return;
+  }
+  applied = { start, end };
+  const longRange = new Date(end) - new Date(start) >= 366 * 86400000;
+  grouping.querySelector('[value="day"]').disabled = longRange;
+  if (mode.value === 'month') grouping.value = 'day';
+  if (longRange && grouping.value === 'day') grouping.value = 'month';
   refresh();
 });
 locationSelect.addEventListener('change', refresh);
-yearInput.addEventListener('change', refresh);
-comparison.addEventListener('change', updateComparison);
-for (const control of [period, grouping]) control.addEventListener('change', render);
+grouping.addEventListener('change', render);
 exportButton.addEventListener('click', exportCsv);
 
 try {

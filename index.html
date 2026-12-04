@@ -18,10 +18,14 @@
 </section>
 <form id="filters" class="panel filters">
 <label>Location<select id="location"><option value="city">Tashkent city reference</option></select></label>
-<label>Year<input id="year" type="number" value="2025" min="1940" required></label>
-<label>Period<select id="period"><option value="0">Full year</option><option value="growing">April–September</option></select></label>
-<label>Compare with<select id="comparison"><option value="districts">Tashkent district average</option><option value="none">No comparison</option></select></label>
-<label>Group by<select id="group"><option value="month">Month</option><option value="day">Day</option></select></label>
+<fieldset class="date-controls">
+<legend>Period</legend>
+<label>View<select id="period-mode"><option value="range">Custom range</option><option value="month">One month</option></select></label>
+<div id="range-fields"><label>Start date<input id="start" type="date" value="2025-01-01" required></label><label>End date<input id="end" type="date" value="2025-12-31" required></label></div>
+<div id="month-fields" hidden><label>Month<select id="single-month" disabled></select></label><label>Year<input id="month-year" type="number" value="2025" min="1940" required disabled></label></div>
+<button type="submit">Apply period</button>
+</fieldset>
+<label>Group by<select id="group"><option value="month">Month</option><option value="day">Day</option><option value="year">Year</option></select></label>
 <button id="export" type="button" disabled>Download CSV</button>
 </form>
 <p id="status" role="status">Loading district map and weather…</p>
@@ -34,7 +38,7 @@
 <div class="eyebrow">RESEARCH NOTES</div><h2>Data & methods</h2>
 <p>The weather layer supports the dissertation’s soil-moisture and irrigation workflow. Reference evapotranspiration (ET₀) estimates atmospheric demand for a standard grass surface. ET₀ minus precipitation is a weather balance indicator. Field-level irrigation decisions require soil, crop and irrigation records.</p>
 <p>District polygons represent contemporary boundaries. Each district uses one representative point inside its polygon. The city view uses a central reference point. Open-Meteo serves gridded ERA5 reanalysis at approximately 25 km, so nearby points can share a model grid cell. Daily dates use Asia/Tashkent. Period totals require complete daily coverage, and averages use available days.</p>
-<p>The Tashkent district average gives each of the 12 district points equal weight, including the selected district. Each daily benchmark requires data at all 12 points. Some districts share a model grid cell.</p>
+<p>The global land average is an estimate from <a href="data/global-points.json">35 fixed ERA5 land points</a> selected from a nearly equal-area global lattice using the <a href="https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/">Natural Earth land mask</a>. Points are weighted equally; oceans are excluded. All points use the same Asia/Tashkent day boundaries as the selected district. Each daily estimate requires data at every sample point.</p>
 <p><a href="https://open-meteo.com/en/docs/historical-weather-api">Open-Meteo Historical Weather API</a> · <a href="https://tashkent.uz/en/districts">Tashkent City Administration</a> · <a href="https://github.com/akbartus/GeoJSON-Uzbekistan">District boundary dataset</a> · <a href="data/BOUNDARY-LICENSE.txt">Boundary license</a></p>
 </section>
 </main>
