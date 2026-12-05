@@ -1,0 +1,6 @@
+**
+!superset/
+!superset/bootstrap.py
+!superset/superset_config.py
+!superset/schema.sql
+!superset/transform.sql

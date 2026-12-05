@@ -35,3 +35,7 @@ The 2025 benchmark is bundled. For other dates the dashboard queries the same po
 ```sh
 node scripts/global-snapshot.mjs 2025
 ```
+
+## Apache Superset and Docker
+
+The [local Apache Superset setup](superset/README.md) downloads the pinned 2025 dataset from GitHub when Docker starts, normalizes it in PostgreSQL, and displays the weather and crop-water predictions in Superset. The guide includes DBeaver relationship and SQL demonstrations.

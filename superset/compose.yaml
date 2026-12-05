@@ -1,0 +1,48 @@
+name: tashkent-weather
+x-superset: &superset
+  build:
+    context: ..
+    dockerfile: superset/Dockerfile
+  image: tashkent-weather-superset:6.0.0
+  environment:
+    SUPERSET_CONFIG_PATH: /opt/dashboard/superset_config.py
+    SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:?Run python3 start.py first}
+    WEATHER_READER_PASSWORD: ${WEATHER_READER_PASSWORD:?Run python3 start.py first}
+    DASHBOARD_ADMIN_PASSWORD: ${DASHBOARD_ADMIN_PASSWORD:?Run python3 start.py first}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run python3 start.py first}
+
+services:
+  db:
+    image: postgres:16
+    ports:
+      - "127.0.0.1:55432:5432"
+    environment:
+      POSTGRES_DB: superset
+      POSTGRES_USER: superset
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run python3 start.py first}
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U superset -d superset"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  init:
+    <<: *superset
+    command: [/bin/bash, -ec, "superset db upgrade && superset init && python /opt/dashboard/bootstrap.py"]
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+  app:
+    <<: *superset
+    command: [/usr/bin/run-server.sh]
+    ports:
+      - "127.0.0.1:${SUPERSET_BIND_PORT:-8089}:8088"
+    depends_on:
+      init:
+        condition: service_completed_successfully
+
+volumes:
+  database:
